@@ -1,0 +1,7 @@
+id,name,model_id,group_id/id,operation,domain
+xlsx_template_user,xlsx_template_user,xlsx.template,base.group_user,crud,
+xlsx_template_export_user,xlsx_template_export_user,xlsx.template.export,base.group_user,crud,
+xlsx_template_import_user,xlsx_template_import_user,xlsx.template.import,base.group_user,crud,
+access_export_xlsx_wizard,access_export_xlsx_wizard,export.xlsx.wizard,base.group_user,crud,
+access_import_xlsx_wizard,access_import_xlsx_wizard,import.xlsx.wizard,base.group_user,crud,
+access_report_xlsx_wizard,access_report_xlsx_wizard,report.xlsx.wizard,base.group_user,crud,
