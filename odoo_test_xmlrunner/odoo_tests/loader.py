@@ -41,8 +41,8 @@ if config["test_enable"]:
     def update(self, other):
         # Adapt _XMLTestResult to OdooTestResult
         if isinstance(other, _XMLTestResult):
-            self.failures_count += len(other.failures)
-            self.errors_count += len(other.errors)
+            self.failures.update((test.id(), err) for test, err in other.failures)
+            self.errors.update((test.id(), err) for test, err in other.errors)
             self.skipped += len(other.skipped)
             self.testsRun += other.testsRun
         else:
