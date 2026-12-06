@@ -9,8 +9,11 @@
 #####################################################################
 
 import collections
-import contextlib
 import copy
+import functools
+import itertools
+import logging
+import operator
 from ast import literal_eval
 
 try:
@@ -29,14 +32,13 @@ except ImportError:
     apriori = NullApriori()
 
 
+_logger = logging.getLogger("upgrade_analysis")
+
+
 def module_map(module):
     return apriori.renamed_modules.get(
         module, apriori.merged_modules.get(module, module)
     )
-
-
-def model_rename_map(model):
-    return apriori.renamed_models.get(model, model)
 
 
 def model_merge_map(model):
@@ -74,7 +76,7 @@ def compare_records(dict_old, dict_new, fields):
             if module_map(dict_old["module"]) != dict_new["module"]:
                 return False
         elif field == "model":
-            if model_rename_map(dict_old["model"]) != dict_new["model"]:
+            if model_map(dict_old["model"]) != dict_new["model"]:
                 return False
         elif field == "relation":
             if model_map(dict_old["relation"]) != dict_new["relation"]:
@@ -133,11 +135,12 @@ def fieldprint(old, new, field, text, reprs):
         if field == "selection_keys":
             old_selection_keys = old.get("selection_keys") or ""
             new_selection_keys = new.get("selection_keys") or ""
-            with contextlib.suppress(
-                ValueError, TypeError, SyntaxError, MemoryError, RecursionError
-            ):
+            try:
                 old_selection_keys = literal_eval(old_selection_keys)
                 new_selection_keys = literal_eval(new_selection_keys)
+            # pylint: disable=except-pass
+            except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+                pass
             if isinstance(old_selection_keys, tuple | list) and isinstance(
                 new_selection_keys, tuple | list
             ):
@@ -170,10 +173,7 @@ def report_generic(new, old, attrs, reprs):
         elif attr == "stored":
             if old[attr] != new[attr]:
                 if new["stored"]:
-                    if new.get("isproperty") and old.get("isproperty"):
-                        text = "needs conversion to v18-style company dependent"
-                    else:
-                        text = "is now stored"
+                    text = "is now stored"
                 else:
                     text = "not stored anymore"
                 fieldprint(old, new, "", text, reprs)
@@ -186,15 +186,24 @@ def report_generic(new, old, attrs, reprs):
                 fieldprint(old, new, "", text, reprs)
         elif attr == "isproperty":
             if old[attr] != new[attr]:
-                text = "now a property" if new[attr] else "not a property anymore"
+                if new[attr]:
+                    text = "now company_dependent"
+                else:
+                    text = "not company_dependent anymore"
                 fieldprint(old, new, "", text, reprs)
         elif attr == "isrelated":
             if old[attr] != new[attr]:
-                text = "now related" if new[attr] else "not related anymore"
+                if new[attr]:
+                    text = "now related"
+                else:
+                    text = "not related anymore"
                 fieldprint(old, new, "", text, reprs)
         elif attr == "translate":
             if old[attr] != new[attr]:
-                text = "now translatable" if new[attr] else "not translatable anymore"
+                if new[attr]:
+                    text = "now translatable"
+                else:
+                    text = "not translatable anymore"
                 fieldprint(old, new, "", text, reprs)
         elif attr == "table":
             if old[attr] != new[attr]:
@@ -270,6 +279,7 @@ def compare_sets(old_records, new_records):
             "_inherits",
             "stored",
             "isfunction",
+            "isproperty",
             "isrelated",
             "translate",
             "required",
@@ -288,6 +298,7 @@ def compare_sets(old_records, new_records):
             "_inherits",
             "stored",
             "isfunction",
+            "isproperty",
             "isrelated",
             "translate",
             "required",
@@ -306,6 +317,7 @@ def compare_sets(old_records, new_records):
             "_inherits",
             "stored",
             "isfunction",
+            "isproperty",
             "isrelated",
             "translate",
             "required",
@@ -426,23 +438,20 @@ def compare_sets(old_records, new_records):
     return reprs
 
 
-def compare_xml_sets(old_records, new_records):
+def compare_xml_sets(old_records_by_model, new_records_by_model):
+    logger = _logger.getChild("compare_xml_sets")
     reprs = collections.defaultdict(list)
 
-    def match_updates(match_fields):
-        old_updated, new_updated = {}, {}
-        for column in copy.copy(old_records):
-            found_all = search(column, old_records, match_fields, True)
+    def match_updates(match_fields, records):
+        """
+        Remove xmlids declared in module a and updated in module b
+        """
+        for column in copy.copy(records):
+            found_all = search(column, records, match_fields, True)
             for found in found_all:
-                old_records.remove(found)
-        for column in copy.copy(new_records):
-            found_all = search(column, new_records, match_fields, True)
-            for found in found_all:
-                new_records.remove(found)
-        matched_records = list(old_updated.values()) + list(new_updated.values())
-        return [y for x in matched_records for y in x]
+                records.remove(found)
 
-    def match(match_fields, match_type="direct"):
+    def match(match_fields, match_type, old_records, new_records):
         matched_records = []
         for column in copy.copy(old_records):
             found = search(column, new_records, match_fields)
@@ -478,19 +487,44 @@ def compare_xml_sets(old_records, new_records):
                     match_type == "direct" and (found["domain"] or found["definition"])
                 ) or found["noupdate_switched"]:
                     matched_records.append(found)
+                if found["model"] != column["model"]:
+                    found["old_model"] = column["model"]
         return matched_records
 
     # direct match
-    modified_records = match(["module", "model", "name"])
+    logger.info("searching direct matches")
+    modified_records = []
+    for old_model, old_records in old_records_by_model.items():
+        new_records = new_records_by_model.get(model_map(old_model), [])
+        modified_records += match(
+            ["module", "model", "name"], "direct", old_records, new_records
+        )
 
     # updated records (will be excluded)
-    match_updates(["model", "name"])
+    logger.info("searching updates")
+    for records in itertools.chain(
+        old_records_by_model.values(), new_records_by_model.values()
+    ):
+        match_updates(["model", "name"], records)
 
     # other module, same full xmlid
-    moved_records = match(["model", "name"], "moved")
+    logger.info("searching moved records")
+    moved_records = []
+    for old_model, old_records in old_records_by_model.items():
+        new_records = new_records_by_model.get(model_map(old_model), [])
+        moved_records += match(["model", "name"], "moved", old_records, new_records)
 
     # other module, same suffix, other prefix
-    renamed_records = match(["model", "suffix", "other_prefix"], "renamed")
+    logger.info("searching renamed records")
+    renamed_records = []
+    for old_model, old_records in old_records_by_model.items():
+        new_records = new_records_by_model.get(model_map(old_model), [])
+        renamed_records += match(
+            ["model", "suffix", "other_prefix"], "renamed", old_records, new_records
+        )
+
+    old_records = functools.reduce(operator.iadd, old_records_by_model.values(), [])
+    new_records = functools.reduce(operator.iadd, new_records_by_model.values(), [])
 
     for record in old_records:
         record["old"] = True
@@ -523,14 +557,19 @@ def compare_xml_sets(old_records, new_records):
                 content += f" [renamed from {entry['renamed']} module]"
         if "old" not in entry and "new" not in entry:
             content = f"{entry['model']}: {entry['name']}"
+        extra_content = []
         if entry["domain"]:
-            content += " (deleted domain)"
+            extra_content.append("deleted domain")
         if entry["definition"]:
-            content += f" (changed definition: {entry['definition']})"
+            extra_content.append(f"changed definition: {entry['definition']}")
         if entry["noupdate"]:
-            content += " (noupdate)"
+            extra_content.append("noupdate")
         if entry["noupdate_switched"]:
-            content += " (noupdate switched)"
+            extra_content.append("noupdate switched")
+        if entry.get("old_model"):
+            extra_content.append(f"previous model was {entry['old_model']}")
+        if extra_content:
+            content += f" ({', '.join(extra_content)})"
         reprs[module_map(entry["module"])].append(content)
     return reprs, moved_records, renamed_records, modified_records
 

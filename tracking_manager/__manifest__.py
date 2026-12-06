@@ -4,10 +4,8 @@
 
 {
     "name": "Tracking Manager",
-    "summary": (
-        "This module tracks all fields of a model, including one2many and "
-        "many2many ones."
-    ),
+    "summary": "This module tracks all fields of a model, "
+    "including one2many and many2many ones.",
     "version": "20.0.1.0.0",
     "category": "Tools",
     "website": "https://github.com/OCA/server-tools",
@@ -16,7 +14,7 @@
     "license": "AGPL-3",
     "application": False,
     "installable": True,
-    "depends": ["mail_tracking"],
+    "depends": ["mail"],
     "data": [
         "views/ir_model_fields.xml",
         "views/ir_model.xml",

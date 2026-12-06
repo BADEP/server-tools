@@ -2,6 +2,7 @@
 # Copyright 2016 Opener B.V. <https://opener.am>
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl).
 
+import inspect
 from urllib.error import URLError
 
 import odoorpc
@@ -22,9 +23,14 @@ class UpgradeComparisonConfig(models.Model):
 
     database = fields.Char(required=True)
 
-    username = fields.Char(required=True, default="admin")
+    username = fields.Char(default="admin")
 
-    password = fields.Char(required=True, default="admin")
+    password = fields.Char(default="admin")
+
+    api_key = fields.Char(
+        help="If you connect to v19+ and your version of odoorpc supports it, "
+        "fill in an api key here instead of username and password"
+    )
 
     version = fields.Char()
 
@@ -50,7 +56,16 @@ class UpgradeComparisonConfig(models.Model):
                     port=self.port,
                 )
             ) from exc
-        remote.login(self.database, self.username, self.password)
+        login_args = {"db": self.database}
+        if not self.api_key:
+            login_args.update(login=self.username, password=self.password)
+        elif "api_key" in inspect.signature(odoorpc.ODOO.login).parameters:
+            login_args.update(api_key=self.api_key)
+        else:
+            raise UserError(
+                self.env._("Your version of odoorpc does not support api keys")
+            )
+        remote.login(**login_args)
         self.version = remote.version
         return remote
 
@@ -58,9 +73,7 @@ class UpgradeComparisonConfig(models.Model):
         self.ensure_one()
         try:
             connection = self.get_connection()
-            user_model = connection.env["res.users"]
-            ids = user_model.search([("login", "=", "admin")])
-            user_info = user_model.read([ids[0]], ["name"])[0]
+            user_info = connection.env.user
         except Exception as e:
             raise UserError(self.env._("Connection failed.\n\nDETAIL: %s", e)) from e
         return {
@@ -73,7 +86,7 @@ class UpgradeComparisonConfig(models.Model):
                     " (version %(version)s) with the user %(user_name)s",
                     server=self.server,
                     version=self.version,
-                    user_name=user_info["name"],
+                    user_name=user_info.name,
                 ),
             },
         }

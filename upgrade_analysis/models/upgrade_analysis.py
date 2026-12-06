@@ -6,10 +6,13 @@
 # flake8: noqa: C901
 
 import ast
+import functools
 import logging
+import operator
 import os
 from copy import deepcopy
 
+import odoorpc
 from lxml import etree
 
 from odoo import fields, models, release
@@ -84,9 +87,10 @@ class UpgradeAnalysis(models.Model):
     def _get_remote_model(self, connection, model):
         self.ensure_one()
         if model == "record":
-            if float(self.config_id.version) < 14.0:
+            if odoorpc.tools.v(self.config_id.version)[0] < 14:
                 return connection.env["openupgrade.record"]
-            return connection.env["upgrade.record"]
+            else:
+                return connection.env["upgrade.record"]
         return False
 
     def _write_file(
@@ -116,8 +120,9 @@ class UpgradeAnalysis(models.Model):
             with open(logfile, "w") as f:
                 _logger.debug(f"Writing analysis to {logfile}")
                 f.write(content)
-        except OSError:
-            return f"ERROR: could not open file {logfile} for writing:\n"
+        except Exception as e:
+            _logger.exception(f"Could not open file {logfile} for writing")
+            return f"ERROR: could not open file {logfile} for writing:\n {e}\n"
         return None
 
     def analyze(self):
@@ -153,17 +158,21 @@ class UpgradeAnalysis(models.Model):
             "domain",
             "definition",
         ]
-        local_xml_records = [
-            {field: record[field] for field in flds}
-            for record in LocalRecord.search([("type", "=", "xmlid")])
-        ]
+        local_xml_records_by_model = {}
+        for record in LocalRecord.search([("type", "=", "xmlid")]):
+            records = local_xml_records_by_model.setdefault(record["model"], [])
+            records.append({field: record[field] for field in flds})
+
+        remote_xml_records_by_model = {}
         remote_xml_record_ids = RemoteRecord.search([("type", "=", "xmlid")])
-        remote_xml_records = [
-            {field: record[field] for field in flds}
-            for record in RemoteRecord.read(remote_xml_record_ids, flds)
-        ]
+        for record in RemoteRecord.read(remote_xml_record_ids, flds):
+            records = remote_xml_records_by_model.setdefault(record["model"], [])
+            records.append({field: record[field] for field in flds})
+
         res_xml, moved_xml_records, renamed_xml_records, modified_xml_records = (
-            compare.compare_xml_sets(remote_xml_records, local_xml_records)
+            compare.compare_xml_sets(
+                remote_xml_records_by_model, local_xml_records_by_model
+            )
         )
 
         # Retrieve model representations and compare
@@ -192,8 +201,12 @@ class UpgradeAnalysis(models.Model):
                 record["module"]
                 for record in remote_records
                 + local_records
-                + remote_xml_records
-                + local_xml_records
+                + functools.reduce(
+                    operator.iadd, remote_xml_records_by_model.values(), []
+                )
+                + functools.reduce(
+                    operator.iadd, local_xml_records_by_model.values(), []
+                )
                 + remote_model_records
                 + local_model_records
             }
@@ -273,9 +286,9 @@ class UpgradeAnalysis(models.Model):
             noupdate_modules = self.generate_noupdate_changes(
                 moved_xml_records, renamed_xml_records, modified_xml_records
             )
-        except Exception:
+        except Exception as e:
             _logger.exception("Error generating noupdate changes")
-            general_log += "ERROR: error when generating noupdate changes: {e}\n"
+            general_log += f"ERROR: error when generating noupdate changes: {e}\n"
         no_changes_modules = list(set(no_changes_modules) - set(noupdate_modules))
         try:
             self.generate_module_coverage_file(no_changes_modules)
@@ -342,7 +355,10 @@ class UpgradeAnalysis(models.Model):
             elif xml_id in remote_noupdate:
                 remote_record = remote_noupdate[xml_id]
 
-            module_xmlid = xml_id.split(".", 1)[0] if "." in xml_id else ""
+            if "." in xml_id:
+                module_xmlid = xml_id.split(".", 1)[0]
+            else:
+                module_xmlid = ""
 
             if remote_record is None and not module_xmlid:
                 continue
@@ -661,7 +677,7 @@ class UpgradeAnalysis(models.Model):
             )
         ]
 
-        start_version = connection.version
+        start_version = ".".join(map(str, odoorpc.tools.v(connection.version)[:2]))
         end_version = release.major_version
         module_width = 51
         description_width = 49
@@ -712,6 +728,7 @@ class UpgradeAnalysis(models.Model):
             end_version.replace(".", ""),
         )
 
+        os.makedirs(module_coverage_file_folder, exist_ok=True)
         file_path = os.path.join(module_coverage_file_folder, file_name)
         with open(file_path, "w+") as f:
             f.write(rendered_text)

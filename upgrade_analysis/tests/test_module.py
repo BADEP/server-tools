@@ -1,5 +1,6 @@
+import typing
 from copy import deepcopy
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from lxml import etree
 
@@ -27,19 +28,12 @@ class TestUpgradeAnalysis(common.TransactionCase):
         wizard.select_odoo_modules()
         self.assertTrue(
             self.website_module.id in wizard.module_ids.ids,
-            "Select Odoo module should select 'product' module",
+            "Select Odoo module should select 'website' module",
         )
-        # New patch avoids to reinstall already installed modules, so this will fail
-        # wizard.select_oca_modules()
-        # self.assertTrue(
-        #     self.upgrade_analysis.id in wizard.module_ids.ids,
-        #     "Select OCA module should select 'upgrade_analysis' module",
-        # )
-
         wizard.select_other_modules()
         self.assertFalse(
             self.website_module.id in wizard.module_ids.ids,
-            "Select Other module should not select 'product' module",
+            "Select Other module should not select 'website' module",
         )
 
         wizard.unselect_modules()
@@ -57,6 +51,7 @@ class TestUpgradeAnalysis(common.TransactionCase):
         """
         Test the patched versions of Odoo's base functions
         """
+        # ir.model.constraint#_reflect_table_object
         self.assertFalse(
             self.env["upgrade.record"].search(
                 [
@@ -66,14 +61,44 @@ class TestUpgradeAnalysis(common.TransactionCase):
             )
         )
         with OdooPatch():
-            self.env["ir.model.constraint"]._reflect_table_object(self.IrModuleModule)
+            self.env["ir.model.constraint"]._reflect_constraints(["ir.module.module"])
         self.assertTrue(
             self.env["upgrade.record"].search(
                 [
                     ("name", "=", "base.constraint_ir_module_module_name_uniq"),
                     ("type", "=", "xmlid"),
                 ]
+            ),
+            "Expected upgrade record not created",
+        )
+        # base._convert_records
+        self.assertFalse(
+            self.env.ref("upgrade_analysis.test_country", False),
+            "Test country should not exist yet",
+        )
+        # the patch in base._convert_records relies on xmlids being reloaded,
+        # so first create the record normally.
+        self.env["res.country"].with_context(module="upgrade_analysis").load(
+            ("id", "name", "code"),
+            [("test_country", "Test Country", "XX")],
+        )
+        with OdooPatch():
+            self.env["res.country"].with_context(module="upgrade_analysis").load(
+                ("id", "name", "code"),
+                [("test_country", "Test Country", "XX")],
             )
+        self.assertTrue(
+            self.env.ref("upgrade_analysis.test_country", False),
+            "Test country should exist",
+        )
+        self.assertTrue(
+            self.env["upgrade.record"].search(
+                [
+                    ("name", "=", "upgrade_analysis.test_country"),
+                    ("type", "=", "xmlid"),
+                ]
+            ),
+            "Expected upgrade record not created",
         )
 
     def test_field_comparison(self):
@@ -120,6 +145,12 @@ class TestUpgradeAnalysis(common.TransactionCase):
             assertInFieldComparison(comparison, "state", "added: [new]")
         with self.assertRaises(AssertionError):
             assertInFieldComparison(comparison, "state", "removed")
+
+        state_field["isproperty"] = "property"
+        comparison = compare.compare_sets(old_fields, new_fields)
+        assertInFieldComparison(comparison, "state", "now company_dependent")
+        comparison = compare.compare_sets(new_fields, old_fields)
+        assertInFieldComparison(comparison, "state", "not company_dependent anymore")
 
     def test_xml_comparison(self):
         """
@@ -201,7 +232,7 @@ class TestUpgradeAnalysis(common.TransactionCase):
         )
 
         class RemoteUpgradeRecord:
-            _records = {  # noqa: RUF012
+            _records: typing.ClassVar = {
                 1: {
                     "name": "other_module.test_noupdate_xmlid",
                     "mode": "create",
@@ -255,7 +286,6 @@ class TestUpgradeAnalysis(common.TransactionCase):
                         </odoo>
                         """
                     ]
-                return None
 
         def local_get_xml_records(module):
             if module == "upgrade_analysis":
@@ -273,7 +303,6 @@ class TestUpgradeAnalysis(common.TransactionCase):
                     </odoo>
                     """
                 ]
-            return None
 
         written_files = {}
 
@@ -285,7 +314,9 @@ class TestUpgradeAnalysis(common.TransactionCase):
         database_field = self.env["upgrade.comparison.config"]._fields["database"]
 
         with (
-            patch.object(analysis.config_id.__class__, "get_connection"),
+            patch.object(
+                analysis.config_id.__class__, "get_connection"
+            ) as patched_get_connection,
             patch.object(
                 analysis.__class__, "_get_remote_model"
             ) as patched_get_remote_model,
@@ -295,6 +326,8 @@ class TestUpgradeAnalysis(common.TransactionCase):
             ) as patched_get_xml_records,
             patch.object(database_field, "_module", "some_dependent_module"),
         ):
+            patched_get_connection.return_value = MagicMock()
+            patched_get_connection.return_value.version = "test~19.0-test"
             patched_get_remote_model.side_effect = lambda *args: RemoteUpgradeRecord()
             patched_get_xml_records.side_effect = local_get_xml_records
             patched_write_file.side_effect = write_file

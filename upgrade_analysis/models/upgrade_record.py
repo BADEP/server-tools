@@ -110,7 +110,7 @@ class UpgradeRecord(models.Model):
             "_order",
         ]
 
-        template = dict.fromkeys(keys, False)
+        template = {x: False for x in keys}
         data = []
         for record in self.search([("type", "=", "field")]):
             repre = template.copy()
