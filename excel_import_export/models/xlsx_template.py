@@ -137,7 +137,7 @@ class XLSXTemplate(models.Model):
             ):
                 raise ValidationError(
                     self.env._(
-                        "The selected redirect action is " "not for model %s",
+                        "The selected redirect action is not for model %s",
                         rec.res_model,
                     )
                 )
@@ -590,7 +590,7 @@ class XLSXTemplateImport(models.Model):
 
     @api.model
     def _extract_field_name(self, vals):
-        if self._context.get("compute_from_input") and vals.get("field_name"):
+        if self.env.context.get("compute_from_input") and vals.get("field_name"):
             field_name, field_cond = co.get_field_condition(vals["field_name"])
             field_cond = field_cond and f"${{{field_cond or ''}}}" or False
             vals.update({"field_name": field_name, "field_cond": field_cond})
@@ -639,7 +639,7 @@ class XLSXTemplateExport(models.Model):
 
     @api.model
     def _extract_field_name(self, vals):
-        if self._context.get("compute_from_input") and vals.get("field_name"):
+        if self.env.context.get("compute_from_input") and vals.get("field_name"):
             field_name, field_cond = co.get_field_condition(vals["field_name"])
             field_cond = field_cond or 'value or ""'
             field_name, style = co.get_field_style(field_name)

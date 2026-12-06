@@ -14,7 +14,7 @@ class ReportXLSXWizard(models.TransientModel):
     domain = fields.Char(string="Search Criterias")
 
     def action_report(self):
-        action_id = self._context.get("report_action_id")
+        action_id = self.env.context.get("report_action_id")
         action = self.env["ir.actions.report"].browse(action_id)
         res = action.read()[0]
         return res

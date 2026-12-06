@@ -38,7 +38,7 @@ class XLSXExport(models.AbstractModel):
             "object": record,
             "model": self.env[model],
             "env": self.env,
-            "context": self._context,
+            "context": self.env.context,
         }
         return eval_context
 
@@ -248,7 +248,6 @@ class XLSXExport(models.AbstractModel):
                     styles = self.env["xlsx.styles"].get_openpyxl_styles()
                     co.fill_cell_style(st[f_rc], style, styles)
                 cont_row = cont_row < new_row and new_row or cont_row
-        return
 
     @api.model
     def export_xlsx(self, template, res_model, res_ids):

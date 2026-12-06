@@ -152,7 +152,7 @@ def get_groupby(line_field):
 
 
 def split_row_col(pos):
-    match = re.match(r"([a-z]+)([0-9]+)", pos, re.I)
+    match = re.match(r"([a-z]+)([0-9]+)", pos, re.IGNORECASE)
     if not match:
         raise ValidationError(_("Position %s is not valid", pos))
     col, row = match.groups()
@@ -251,7 +251,7 @@ def csv_from_excel(excel_content, delimiter, quote):
 
 
 def pos2idx(pos):
-    match = re.match(r"([a-z]+)([0-9]+)", pos, re.I)
+    match = re.match(r"([a-z]+)([0-9]+)", pos, re.IGNORECASE)
     if not match:
         raise ValidationError(_("Position %s is not valid", pos))
     col, row = match.groups()

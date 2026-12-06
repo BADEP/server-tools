@@ -31,7 +31,7 @@ class XLSXImport(models.AbstractModel):
             "datetime": dt,
             "date": date,
             "env": self.env,
-            "context": self._context,
+            "context": self.env.context,
             "value": False,
             "model": False,
         }
@@ -86,7 +86,7 @@ class XLSXImport(models.AbstractModel):
                 line_fields = filter(lambda x: x != "_HEAD_", worksheet)
                 for line_field in line_fields:
                     if "_NODEL_" not in line_field:
-                        if line_field in record and record[line_field]:
+                        if record.get(line_field):
                             record[line_field].unlink()
             # Remove _NODEL_ from dict
             for s, _sv in data_dict.copy().items():
@@ -176,7 +176,7 @@ class XLSXImport(models.AbstractModel):
     @api.model
     def _process_worksheet(
         self, wb, out_st, model, data_dict, header_fields, is_xlsx=False
-    ):  # noqa: C901
+    ):
         col_idx = 1
         for sheet_name in data_dict:  # For each Sheet
             worksheet = data_dict[sheet_name]
