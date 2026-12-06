@@ -4,3 +4,4 @@ odoorpc
 openupgradelib
 paramiko<4.0.0
 pysftp
+unittest-xml-reporting
