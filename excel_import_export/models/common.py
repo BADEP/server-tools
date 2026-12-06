@@ -1,5 +1,6 @@
 # Copyright 2019 Ecosoft Co., Ltd (http://ecosoft.co.th/)
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html)
+# pylint: disable=prefer-env-translation
 
 import csv
 import itertools
@@ -40,7 +41,7 @@ def get_field_aggregation(field):
         try:
             if cond or cond == "":
                 return (field[:i], cond)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return (field.replace(f"@{{{cond}}}", ""), False)
     return (field, False)
 
@@ -54,7 +55,7 @@ def get_field_condition(field):
         try:
             if cond or cond == "":
                 return (field.replace(f"${{{cond}}}", ""), cond)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return (field, False)
     return (field, False)
 
@@ -75,7 +76,7 @@ def get_field_style(field):
         try:
             if cond or cond == "":
                 return (field.replace(f"#{{{cond}}}", ""), cond)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return (field, False)
     return (field, False)
 
@@ -89,7 +90,7 @@ def get_field_style_cond(field):
         try:
             if cond or cond == "":
                 return (field.replace(f"#?{cond}?", ""), cond)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return (field, False)
     return (field, False)
 
@@ -98,9 +99,9 @@ def fill_cell_style(field, field_style, styles):
     field_styles = field_style.split(";") if field_style else []
     for f in field_styles:
         (key, value) = f.split("=")
-        if key not in styles.keys():
+        if key not in styles:
             raise ValidationError(_("Invalid style type %s", key))
-        if value.lower() not in styles[key].keys():
+        if value.lower() not in styles[key]:
             raise ValidationError(
                 _(
                     "Invalid value %(value)s for style type %(key)s",
@@ -120,7 +121,7 @@ def fill_cell_style(field, field_style, styles):
                 try:
                     # In case value can't be encoded as utf, we do normal str()
                     field.value = field.value.encode("utf-8")
-                except Exception:
+                except Exception:  # noqa: BLE001
                     field.value = str(field.value)
             field.number_format = cell_style
 
@@ -136,7 +137,7 @@ def get_line_max(line_field):
                 return (line_field[:i], int(max_str))
             else:
                 return (line_field, False)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return (line_field, False)
     return (line_field, False)
 
@@ -161,11 +162,9 @@ def split_row_col(pos):
 
 def openpyxl_get_sheet_by_name(book, name):
     """Get sheet by name for openpyxl"""
-    i = 0
-    for sheetname in book.sheetnames:
+    for i, sheetname in enumerate(book.sheetnames):
         if sheetname == name:
             return book.worksheets[i]
-        i += 1
     raise ValidationError(_("'%s' sheet not found", name))
 
 
@@ -198,9 +197,9 @@ def isinteger(input_val):
 def isdatetime(input_val):
     try:
         if len(input_val) == 10:
-            dt.strptime(input_val, "%Y-%m-%d")
+            dt.strptime(input_val, "%Y-%m-%d")  # noqa: DTZ007
         elif len(input_val) == 19:
-            dt.strptime(input_val, "%Y-%m-%d %H:%M:%S")
+            dt.strptime(input_val, "%Y-%m-%d %H:%M:%S")  # noqa: DTZ007
         else:
             return False
         return True
@@ -209,16 +208,16 @@ def isdatetime(input_val):
 
 
 def str_to_number(input_val):
-    if isinstance(input_val, str):
-        if " " not in input_val:
-            if isdatetime(input_val):
-                return parse(input_val)
-            elif isinteger(input_val):
-                if not (len(input_val) > 1 and input_val[:1] == "0"):
-                    return int(input_val)
-            elif isfloat(input_val):
-                if not (input_val.find(".") > 2 and input_val[:1] == "0"):
-                    return float(input_val)
+    if isinstance(input_val, str) and " " not in input_val:
+        if isdatetime(input_val):
+            return parse(input_val)
+        elif isinteger(input_val):
+            if not (len(input_val) > 1 and input_val[:1] == "0"):
+                return int(input_val)
+        elif isfloat(input_val) and not (
+            input_val.find(".") > 2 and input_val[:1] == "0"
+        ):
+            return float(input_val)
     return input_val
 
 
@@ -272,7 +271,7 @@ def _get_cell_value(cell, field_type=False):
         if ctype in ("xldate", "number"):
             is_datetime = cell.value % 1 != 0.0
             time_tuple = xlrd.xldate_as_tuple(cell.value, datemode)
-            date = dt(*time_tuple)
+            date = dt(*time_tuple)  # noqa: DTZ001
             value = (
                 date.strftime("%Y-%m-%d %H:%M:%S")
                 if is_datetime
@@ -300,39 +299,33 @@ def _get_cell_value(cell, field_type=False):
     else:  # text, char
         value = cell.value
     # If string, cleanup
-    if isinstance(value, str):
-        if value[-2:] == ".0":
-            value = value[:-2]
+    if isinstance(value, str) and value[-2:] == ".0":
+        value = value[:-2]
     # Except boolean, when no value, we should return as ''
-    if field_type not in ["boolean"]:
-        if not value:
-            value = ""
+    if field_type not in ["boolean"] and not value:
+        value = ""
     return value
 
 
 def _add_column(column_name, column_value, file_txt):
-    i = 0
     txt_lines = []
-    for line in file_txt.split("\n"):
+    for i, line in enumerate(file_txt.split("\n")):
         if line and i == 0:
             line = '"' + str(column_name) + '",' + line
         elif line:
             line = '"' + str(column_value) + '",' + line
         txt_lines.append(line)
-        i += 1
     file_txt = "\n".join(txt_lines)
     return file_txt
 
 
 def _add_id_column(file_txt):
-    i = 0
     txt_lines = []
-    for line in file_txt.split("\n"):
+    for i, line in enumerate(file_txt.split("\n")):
         if line and i == 0:
             line = '"id",' + line
         elif line:
             line = f"__excel_import_export__.{uuid.uuid4()},{line}"
         txt_lines.append(line)
-        i += 1
     file_txt = "\n".join(txt_lines)
     return file_txt

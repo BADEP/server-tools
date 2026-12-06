@@ -79,7 +79,7 @@ class XLSXExport(models.AbstractModel):
         line_field = line_field.replace("_EXTEND_", "")  # Remove _EXTEND_ if any
         lines = record[line_field]
         if max_row > 0 and len(lines) > max_row:
-            raise Exception(
+            raise Exception(  # noqa: TRY002
                 self.env._("Records in %s exceed max records allowed", line_field)
             )
         vals = {field: [] for field in fields}  # value and do_style
@@ -146,7 +146,7 @@ class XLSXExport(models.AbstractModel):
                     st = co.openpyxl_get_sheet_by_name(workbook, sheet_name)
                 elif isinstance(sheet_name, int):
                     if sheet_name > len(workbook.worksheets):
-                        raise Exception(self.env._("Not enough worksheets"))
+                        raise Exception(self.env._("Not enough worksheets"))  # noqa: TRY002
                     st = workbook.worksheets[sheet_name - 1]
                 if not st:
                     raise ValidationError(self.env._("Sheet %s not found", sheet_name))
@@ -238,7 +238,7 @@ class XLSXExport(models.AbstractModel):
                     if style:
                         styles = self.env["xlsx.styles"].get_openpyxl_styles()
                         co.fill_cell_style(st[new_rc], style, styles)
-                    i += 1
+                    i += 1  # noqa: SIM113
                 # Add footer line if at least one field have sum
                 f = func.get(field, False)
                 if f and new_row > 0:
@@ -264,13 +264,13 @@ class XLSXExport(models.AbstractModel):
         decoded_data = base64.decodebytes(template.datas)
         ConfParam = self.env["ir.config_parameter"].sudo()
         ptemp = ConfParam.get_param("path_temp_file") or "/tmp"
-        stamp = dt.utcnow().strftime("%H%M%S%f")[:-3]
+        stamp = dt.utcnow().strftime("%H%M%S%f")[:-3]  # noqa: DTZ003
         ftemp = f"{ptemp}/temp{stamp}.xlsx"
         # Start working with workbook
         records = res_model and self.env[res_model].browse(res_ids) or False
         outputs = []
         for record in records:
-            f = open(ftemp, "wb")
+            f = open(ftemp, "wb")  # noqa: SIM115
             f.write(decoded_data)
             f.seek(0)
             f.close()
@@ -287,7 +287,7 @@ class XLSXExport(models.AbstractModel):
                 out_name = record.name.replace(" ", "").replace("/", "")
             else:
                 fname = out_name.replace(" ", "").replace("/", "")
-                ts = fields.Datetime.context_timestamp(self, dt.now())
+                ts = fields.Datetime.context_timestamp(self, dt.now())  # noqa: DTZ005
                 out_name = "{}_{}".format(fname, ts.strftime("%Y%m%d_%H%M%S"))
             if not out_name or len(out_name) == 0:
                 out_name = "noname"

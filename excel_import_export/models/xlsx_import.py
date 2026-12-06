@@ -85,12 +85,11 @@ class XLSXImport(models.AbstractModel):
                 worksheet = data_dict[sheet_name]
                 line_fields = filter(lambda x: x != "_HEAD_", worksheet)
                 for line_field in line_fields:
-                    if "_NODEL_" not in line_field:
-                        if record.get(line_field):
-                            record[line_field].unlink()
+                    if "_NODEL_" not in line_field and record.get(line_field):
+                        record[line_field].unlink()
             # Remove _NODEL_ from dict
-            for s, _sv in data_dict.copy().items():
-                for f, _fv in data_dict[s].copy().items():
+            for s in data_dict.copy():
+                for f in data_dict[s].copy():
                     if "_NODEL_" in f:
                         new_fv = data_dict[s].pop(f)
                         data_dict[s][f.replace("_NODEL_", "")] = new_fv
@@ -110,7 +109,7 @@ class XLSXImport(models.AbstractModel):
             # For xlrd
             sheet_nrows = st.nrows
         for rc, _col in worksheet.get(line_field, {}).items():
-            rc, key_eval_cond = co.get_field_condition(rc)
+            rc, _key_eval_cond = co.get_field_condition(rc)
             row, col = co.pos2idx(rc)
             # Use max_row, i.e., order_line[5], use it. Otherwise, use st.nrows
             max_end_row = sheet_nrows if max_row is False else (row + max_row)
@@ -137,7 +136,7 @@ class XLSXImport(models.AbstractModel):
                 r_types.append(cell_type)
                 test_rows[idx] = r_types
         empty_list = filter(lambda y: all(i == 0 for i in y[1]), test_rows.items())
-        empty_rows = list(map(lambda z: z[0], empty_list))
+        empty_rows = [z[0] for z in empty_list]
         next_empty_row = empty_rows and min(empty_rows) or max_end_row
         return next_empty_row
 
@@ -210,7 +209,7 @@ class XLSXImport(models.AbstractModel):
                     else:  # xlrd
                         cell_value = st.cell(row, col)
                     value = co._get_cell_value(cell_value, field_type=field_type)
-                except Exception:
+                except Exception:  # noqa: BLE001
                     value = False
                 eval_context = self.get_eval_context(model=model, value=value)
                 if key_eval_cond:
@@ -269,8 +268,8 @@ class XLSXImport(models.AbstractModel):
             raise ValidationError(
                 self.env._("Invalid file style, only .xls or .xlsx file allowed")
             ) from exc
-        except Exception as e:
-            raise e
+        except Exception:
+            raise
 
     def _generate_xml_id(self, record):
         return (
@@ -280,9 +279,7 @@ class XLSXImport(models.AbstractModel):
         )
 
     def _is_xlsx_file(self):
-        if xlrd and parse_version(xlrd.__VERSION__) < parse_version("2.0"):
-            return False
-        return True
+        return not (xlrd and parse_version(xlrd.__VERSION__) < parse_version("2.0"))
 
     def _load_workbook(self, decoded_data, is_xlsx):
         if not is_xlsx:

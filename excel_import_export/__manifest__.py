@@ -12,7 +12,7 @@
     "depends": ["mail"],
     "external_dependencies": {"python": ["openpyxl"]},
     "data": [
-        "security/ir.model.access.csv",
+        "security/ir.access.csv",
         "wizard/export_xlsx_wizard.xml",
         "wizard/import_xlsx_wizard.xml",
         "wizard/report_xlsx_wizard.xml",

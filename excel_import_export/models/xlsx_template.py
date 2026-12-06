@@ -115,12 +115,10 @@ class XLSXTemplate(models.Model):
     )
     report_menu_id = fields.Many2one(
         comodel_name="ir.ui.menu",
-        string="Report Menu",
         readonly=True,
     )
     report_action_id = fields.Many2one(
         comodel_name="ir.actions.report",
-        string="Report Action",
     )
 
     def _compute_result_field(self):
@@ -146,7 +144,7 @@ class XLSXTemplate(models.Model):
     def load_xlsx_template(self, template_ids, addon=False):
         for template in self.browse(template_ids):
             if not addon:
-                addon = list(template.get_external_id().values())[0].split(".")[0]
+                addon = next(iter(template.get_external_id().values())).split(".")[0]
             addon_path = get_module_path(addon)
             file_path = False
             for root, _dirs, files in os.walk(addon_path):
@@ -154,7 +152,7 @@ class XLSXTemplate(models.Model):
                     if name == template.fname:
                         file_path = os.path.abspath(opj(root, name))
             if file_path:
-                template.datas = base64.b64encode(open(file_path, "rb").read())
+                template.datas = base64.b64encode(open(file_path, "rb").read())  # noqa: SIM115
         return True
 
     @api.model_create_multi
@@ -261,7 +259,7 @@ self[
         self.redirect_action = False
 
     def _compute_input_export_instruction(self):
-        self = self.with_context(compute_from_input=True)
+        self = self.with_context(compute_from_input=True)  # noqa: PLW0642
         for rec in self:
             # Export Instruction
             input_dict = literal_eval(rec.input_instruction.strip())
@@ -311,7 +309,7 @@ self[
             rec.write({"export_ids": export_lines})
 
     def _compute_input_import_instruction(self):
-        self = self.with_context(compute_from_input=True)
+        self = self.with_context(compute_from_input=True)  # noqa: PLW0642
         for rec in self:
             # Import Instruction
             input_dict = literal_eval(rec.input_instruction.strip())
@@ -356,7 +354,7 @@ self[
             rec.write({"import_ids": import_lines})
 
     def _compute_input_post_import_hook(self):
-        self = self.with_context(compute_from_input=True)
+        self = self.with_context(compute_from_input=True)  # noqa: PLW0642
         for rec in self:
             # Import Instruction
             input_dict = literal_eval(rec.input_instruction.strip())
